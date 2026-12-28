@@ -8,7 +8,7 @@ from conftest import FakeAI, words_for
 
 from yt_automator.config import FORMATS
 from yt_automator.errors import AIError, QualityError
-from yt_automator.images import DAILY_NEURONS, SIZES, ImageClient, neurons
+from yt_automator.images import DAILY_NEURONS, IMAGE_DAILY_NEURONS, SIZES, ImageClient, neurons
 from yt_automator.models import Clip, Shot
 from yt_automator.storyboard import Illustrator, Scene, add_motion, overused_subjects, plan_shots
 from yt_automator.visuals import VisualFetcher, build_queries, choose_video_file
@@ -238,7 +238,7 @@ def test_picture_request_stops_at_the_free_allowance(settings, db):
     client = ImageClient(replace(settings, cloudflare_account_id="a" * 32), db, SimpleNamespace(post=post))
     assert client.generate("x", "9:16") == b"p" * 2000
     assert sent[0][1]["width"] == (None, "768") and "/ai/run/@cf/" in sent[0][0]
-    assert db.reserve_neurons(DAILY_NEURONS - 2 * neurons(SIZES["9:16"]) + 1, DAILY_NEURONS)
+    assert db.reserve_neurons(IMAGE_DAILY_NEURONS - 2 * neurons(SIZES["9:16"]) + 1, IMAGE_DAILY_NEURONS)
     with pytest.raises(AIError, match="allowance"):
         client.generate("x", "9:16")
     assert len(sent) == 1
