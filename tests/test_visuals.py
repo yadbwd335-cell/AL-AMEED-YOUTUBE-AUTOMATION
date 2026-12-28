@@ -94,6 +94,30 @@ def test_footage_is_not_repeated_and_key_stays_with_the_api(settings, db, tmp_pa
     assert all(h is None for u, h, _ in session.calls if "cdn" in u)
 
 
+def test_pixabay_relaxes_scene_tags_but_keeps_topic_match(settings, db):
+    class Pixabay:
+        def __init__(self):
+            self.queries = []
+
+        def get(self, url, params=None, **_):
+            self.queries.append(params["q"])
+            tag = "cow" if params["q"] == "cows" else "cow field"
+            return SimpleNamespace(
+                raise_for_status=lambda: None,
+                json=lambda: {"hits": [{
+                    "id": len(self.queries), "tags": tag, "user": "Pixabay artist",
+                    "videos": {"medium": {"width": 1080, "height": 1920,
+                                           "url": f"https://cdn/{len(self.queries)}"}}
+                }]},
+            )
+
+    session = Pixabay()
+    fetcher = VisualFetcher(settings, db, FakeAI(), session)
+    pick = fetcher._search_pixabay("lonely cow", FORMATS["short"], set(), "Cows Have Best Friends")
+    assert pick is not None and pick["asset"] == "pixabay:video:2"
+    assert session.queries == ["lonely cow", "cows"]
+
+
 def test_queries_are_anchored_to_the_video_topic():
     ai = FakeAI(Queries=plan("horses eating grass", "green leaves"))
     queries = build_queries(ai, SHOTS[:2], "Giant Panda Eating Bamboo")
