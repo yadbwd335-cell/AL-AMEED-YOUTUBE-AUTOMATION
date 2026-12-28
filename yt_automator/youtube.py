@@ -118,7 +118,7 @@ def build_body(settings: Settings, title: str, description: str, tags: list[str]
             title += " #Shorts"
         if "#shorts" not in description.lower():
             description += "\n\n#Shorts"
-    # This channel is explicitly intended for children.\n    status = {"privacyStatus": settings.privacy_status, "selfDeclaredMadeForKids": True}
+    status = {"privacyStatus": settings.privacy_status, "selfDeclaredMadeForKids": settings.made_for_kids}
     if settings.approval_mode:
         status["privacyStatus"] = "private"
     elif settings.publish_time and settings.privacy_status == "public":
