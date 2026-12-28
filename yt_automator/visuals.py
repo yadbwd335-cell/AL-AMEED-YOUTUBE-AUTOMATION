@@ -26,7 +26,7 @@ MIN_UNIQUE_CLIPS = 2
 _BANNED = re.compile(r"subscrib|youtube|notification|bell icon|like button|logo|watermark", re.IGNORECASE)
 
 
-_FREE_LICENCE = re.compile(r"public domain|pd.*|cc0.*|cc by \d\.\d (\w\w)?", re.IGNORECASE)
+_FREE_LICENCE = re.compile(r"(?:public domain|pd.*|cc0.*|cc by \d\.\d(?:\s+\w\w)?)", re.IGNORECASE)
 _IMAGE_TYPES = ("image/jpeg", "image/png")
 
 
