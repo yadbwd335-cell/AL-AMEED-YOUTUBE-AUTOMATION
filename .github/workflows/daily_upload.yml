@@ -105,6 +105,7 @@ jobs:
           SOUND_EFFECTS: ${{ vars.SOUND_EFFECTS }}
           MUSIC_VOLUME_DB: ${{ vars.MUSIC_VOLUME_DB }}
           YOUTUBE_PRIVACY_STATUS: ${{ vars.YOUTUBE_PRIVACY_STATUS || 'private' }}
+          YOUTUBE_MADE_FOR_KIDS: ${{ vars.YOUTUBE_MADE_FOR_KIDS || 'true' }}
           YOUTUBE_CATEGORY_ID: ${{ vars.YOUTUBE_CATEGORY_ID }}
           APPROVAL_MODE: ${{ vars.APPROVAL_MODE || 'true' }}
           PUBLISH_TIME: ${{ vars.PUBLISH_TIME }}
