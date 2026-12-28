@@ -58,3 +58,10 @@ def test_state_round_trip_keeps_unicode(tmp_path, db, record):
     other = Database(tmp_path / "o.db")
     other.import_state(tmp_path / "s.jsonl")
     assert other.history() == db.history() and other.recent_assets() == {"pexels:video:1"}
+
+
+def test_neuron_budget_is_shared_and_never_exceeds_daily_limit(db):
+    assert db.reserve_neurons(6_000, 9_500)
+    assert db.reserve_neurons(3_000, 9_500) is False
+    assert db.reserve_neurons(3_500, 9_500)
+    assert db.reserve_neurons(1, 9_500) is False
