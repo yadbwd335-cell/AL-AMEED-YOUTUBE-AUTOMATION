@@ -13,6 +13,8 @@ from google.genai import errors, types
 from pydantic import BaseModel, ValidationError
 
 from yt_automator.errors import AIError
+from yt_automator.cloudflare_text import CloudflareTextClient
+from yt_automator.database import Database
 
 logger = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseModel)
@@ -25,7 +27,7 @@ _COOLDOWN_SECONDS = 600
 
 class AIClient:
     def __init__(self, api_key: str, models: tuple[str, ...], writer_models: tuple[str, ...] = (), *,
-                 attempts: int = 3, client: genai.Client | None = None):
+                 attempts: int = 3, client: genai.Client | None = None, cloudflare_account_id: str = "",\n                 cloudflare_api_token: str = "", db: Database | None = None):
         self.models = models
         self.writer_models = writer_models
         self.attempts = attempts
@@ -80,9 +82,9 @@ class AIClient:
                 # Free limits are counted per minute, so a 429 needs a longer pause.
                 pause = 20 * attempt if reason == "HTTP 429" else min(30, 5 * 2 ** (attempt - 1))
                 time.sleep(pause + random.uniform(0, 2))  # noqa: S311
-        raise AIError(f"All Gemini models failed. Last error: {last_error}") from last_error
+        if self._cloudflare is not None:\n            try:\n                return self._cloudflare.generate(prompt, schema, temperature=temperature)\n            except AIError as exc:\n                logger.warning("Cloudflare text fallback failed: %s", exc)\n                raise AIError(f"Gemini and Cloudflare failed. Gemini: {last_error}; Cloudflare: {exc}") from exc\n        raise AIError(f"All Gemini models failed. Last error: {last_error}") from last_error
 
     def missing_models(self) -> list[str]:
         """Configured models that the API key cannot use."""
-        available = {(m.name or "").removeprefix("models/") for m in self._client.models.list()}
+        if self._client is None:\n            return list(dict.fromkeys(self.models + self.writer_models))\n        available = {(m.name or "").removeprefix("models/") for m in self._client.models.list()}
         return [m for m in dict.fromkeys(self.models + self.writer_models) if m not in available]
