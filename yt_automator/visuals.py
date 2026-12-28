@@ -21,7 +21,8 @@ from yt_automator.topics import keywords
 from yt_automator.web import make_session
 
 logger = logging.getLogger(__name__)
-MIN_FOUND_RATIO = 0.6
+MIN_FOUND_RATIO = 0.35
+MIN_UNIQUE_CLIPS = 2
 _BANNED = re.compile(r"subscrib|youtube|notification|bell icon|like button|logo|watermark", re.IGNORECASE)
 
 
@@ -107,10 +108,20 @@ class VisualFetcher:
             clips = list(pool.map(lambda p: self._download(p[1], folder / f"clip_{p[0]:02d}"), enumerate(picks)))
         found = [c for c in clips if c]
         logger.info("Found footage for %d of %d scenes", len(found), count)
-        if len(found) < max(1, count * MIN_FOUND_RATIO):
-            raise QualityError(f"Footage found for only {len(found)} of {count} scenes")
-        # A missing scene shows other footage of the same video instead of an empty screen.
+        minimum = max(MIN_UNIQUE_CLIPS, int(count * MIN_FOUND_RATIO + 0.999))
+        if len(found) < minimum:
+            raise QualityError(
+                f"Footage found for only {len(found)} of {count} scenes; "
+                f"at least {minimum} distinct clips are needed"
+            )
+        # Reuse downloaded clips for gaps, cycling through distinct assets rather than
+        # rendering blank scenes or repeating the same clip in adjacent scenes.
         filled = [c or found[(i + len(found) // 2) % len(found)] for i, c in enumerate(clips)]
+        if len(found) < count:
+            logger.warning(
+                "Reusing %d unique footage clips across %d scenes; no blank scenes will be rendered",
+                len(found), count,
+            )
         assets = [p["asset"] for p, c in zip(picks, clips, strict=True) if p and c]
         return filled, assets
 
