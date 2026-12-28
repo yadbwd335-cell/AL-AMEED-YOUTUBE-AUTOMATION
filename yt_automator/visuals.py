@@ -26,7 +26,7 @@ MIN_UNIQUE_CLIPS = 2
 _BANNED = re.compile(r"subscrib|youtube|notification|bell icon|like button|logo|watermark", re.IGNORECASE)
 
 
-_FREE_LICENCE = re.compile(r"public domain|pd.*|cc0.*|cc by \d\.\d( \w\w)?", re.IGNORECASE)
+_FREE_LICENCE = re.compile(r"public domain|pd.*|cc0.*|cc by \\d\\.\\d (\\w\\w)?", re.IGNORECASE)
 _IMAGE_TYPES = ("image/jpeg", "image/png")
 
 
@@ -47,21 +47,21 @@ def fallback_query(text: str) -> str:
 
 def build_queries(ai: AIClient, shots: list[Shot], topic: str = "") -> list[ShotQuery]:
     """Build literal, topic-anchored searches; never invent a different subject."""
-    numbered = "\n".join(f"{i + 1}. {s.text}" for i, s in enumerate(shots))
+    numbered = "\\n".join(f"{i + 1}. {s.text}" for i, s in enumerate(shots))
     try:
         queries = ai.generate(
             f"The narration below has {len(shots)} numbered shots. For each shot, in order, give one "
-            "English search query of 2 to 4 words for something concrete that can be seen.\n"
-            "- source 'stock': generic filmed scenes, such as 'honey dripping spoon'. Prefer this.\n"
+            "English search query of 2 to 4 words for something concrete that can be seen.\\n"
+            "- source 'stock': generic filmed scenes, such as 'honey dripping spoon'. Prefer this.\\n"
             "- source 'archive': real pictures from Wikimedia Commons. Use it only when the shot names one specific "
-            "historical person, place, artwork, species, machine or space object, and query exactly that name.\n"
+            "historical person, place, artwork, species, machine or space object, and query exactly that name.\\n"
             "Show only literal objects, animals, people or places explicitly named in that narration. "
             "Never invent a different animal, person, place, prop or metaphor. Avoid mood-only searches. "
             "For every stock query, include at least one exact subject word from the video topic below. "
             "If a shot is abstract, search for the named topic subject doing the literal action. "
-            "Do not use unrelated filler footage. Do not repeat a query.\n"
-            "Never ask for buttons, logos, text, interfaces or subscribe animations.\n"
-            f"VIDEO TOPIC: {topic}\n\n{numbered}", Queries, temperature=0.2).shots
+            "Do not use unrelated filler footage. Do not repeat a query.\\n"
+            "Never ask for buttons, logos, text, interfaces or subscribe animations.\\n"
+            f"VIDEO TOPIC: {topic}\\n\\n{numbered}", Queries, temperature=0.2).shots
     except AIError as exc:
         logger.warning("Using keyword queries because the AI failed: %s", exc)
         queries = []
@@ -149,21 +149,12 @@ class VisualFetcher:
                 or (self.pexels_key and self._search("photo", text, spec, used)) or None)
 
     def _search_pixabay(self, query: str, spec: FormatSpec, used: set[str], topic: str = "") -> dict[str, Any] | None:
-        try:
-            response = self.session.get("https://pixabay.com/api/videos/", timeout=20, params={
-                "key": self.pixabay_key, "q": query, "per_page": 20, "safesearch": "true"})
-            response.raise_for_status()
-            hits = response.json().get("hits", [])
-        except (requests.RequestException, ValueError) as exc:
-            # The key is part of the URL, so only the type of the error is logged.
-            logger.warning("Pixabay search failed for '%s': %s", query, type(exc).__name__)
-            return None
+        """Search increasingly broad queries for the same topic without duplicating API calls."""
         topic_words = keywords(topic)
         query_words = keywords(query)
         shot_words = query_words - topic_words
         # Try the detailed shot first, then progressively broader searches for the
-        # same topic. This avoids failing a whole video just because Pixabay has
-        # no tag for a subtle action such as "anxious" or "lonely".
+        # same topic. Broader searches relax scene-detail tags, never topic matching.
         topic_terms = [
             word for word in re.findall(r"[a-z0-9]+", topic.lower())
             if keywords(word)
@@ -173,8 +164,13 @@ class VisualFetcher:
             searches.append((topic_terms[0], False))
             if len(topic_terms) > 1:
                 searches.append((" ".join(topic_terms[:2]), False))
+
         seen: set[str] = set()
-        for search_query, require_shot_match in dict.fromkeys(searches):
+        attempted: set[str] = set()
+        for search_query, require_shot_match in searches:
+            if search_query in attempted:
+                continue
+            attempted.add(search_query)
             try:
                 response = self.session.get("https://pixabay.com/api/videos/", timeout=20, params={
                     "key": self.pixabay_key, "q": search_query, "per_page": 20, "safesearch": "true"})
