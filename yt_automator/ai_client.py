@@ -25,7 +25,7 @@ _COOLDOWN_SECONDS = 600
 
 class AIClient:
     def __init__(self, api_key: str, models: tuple[str, ...], writer_models: tuple[str, ...] = (), *,
-                 attempts: int = 3, client: genai.Client | None = None):
+                 attempts: int = 4, client: genai.Client | None = None):
         self.models = models
         self.writer_models = writer_models
         self.attempts = attempts
@@ -73,12 +73,12 @@ class AIClient:
                     last_error = exc
                     reason = type(exc).__name__
                 logger.warning("Model %s attempt %d/%d failed: %s", model, attempt, self.attempts, reason)
-                hung = reason == "HTTP 504" or isinstance(last_error, httpx2.TimeoutException)
+                hung = isinstance(last_error, httpx2.TimeoutException)
                 if attempt == self.attempts or hung:
                     self._busy_until[model] = time.monotonic() + _COOLDOWN_SECONDS
                     break  # a model that hangs once usually hangs again
                 # Free limits are counted per minute, so a 429 needs a longer pause.
-                pause = 20 * attempt if reason == "HTTP 429" else 2**attempt
+                pause = 20 * attempt if reason == "HTTP 429" else min(30, 5 * 2 ** (attempt - 1))
                 time.sleep(pause + random.uniform(0, 2))  # noqa: S311
         raise AIError(f"All Gemini models failed. Last error: {last_error}") from last_error
 
