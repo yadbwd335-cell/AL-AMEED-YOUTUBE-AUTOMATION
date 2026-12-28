@@ -71,9 +71,11 @@ def build_queries(ai: AIClient, shots: list[Shot], topic: str = "") -> list[Shot
         planned = queries[i] if i < len(queries) else None
         if planned and planned.query.strip() and not _BANNED.search(planned.query):
             query = " ".join(planned.query.split())
+            source = planned.source
             if topic_words and not (keywords(query) & topic_words):
                 query = " ".join([*sorted(topic_words)[:2], query])
-            result.append(ShotQuery(source="stock", query=query))
+                source = "stock"
+            result.append(ShotQuery(source=source, query=query))
         else:
             fallback = fallback_query(shot.text)
             if topic_words and not (keywords(fallback) & topic_words):
