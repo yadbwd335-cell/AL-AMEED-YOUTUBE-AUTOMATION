@@ -36,7 +36,9 @@ def test_body_respects_limits(settings):
     assert len(body["snippet"]["title"]) <= 100 and "<" not in body["snippet"]["title"]
     assert len(body["snippet"]["description"].encode()) <= 5000
     assert body["snippet"]["tags"] == ["a b", "c d"]
-    assert body["status"]["privacyStatus"] == "public" and "containsSyntheticMedia" not in body["status"]
+    assert body["status"]["privacyStatus"] == "public"
+    assert body["status"]["selfDeclaredMadeForKids"] is True
+    assert "containsSyntheticMedia" not in body["status"]
 
 
 def test_approval_and_schedule_upload_privately(settings):
@@ -97,3 +99,8 @@ def test_summary_links_private_videos_to_studio():
     text = notifier.format_summary("c", [JobResult("short", "pending_approval", "T", "id1"),
                                          JobResult("long", "failed", error="boom")], ["note"])
     assert "studio.youtube.com/video/id1" in text and "1/2" in text and "Reason: boom" in text and "note" in text
+
+
+def test_body_uses_made_for_kids_setting(settings):
+    body = youtube.build_body(with_settings(settings, made_for_kids=False), "t", "d", [], False)
+    assert body["status"]["selfDeclaredMadeForKids"] is False
