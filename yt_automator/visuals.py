@@ -45,8 +45,8 @@ def fallback_query(text: str) -> str:
     return " ".join(ranked[:2]) or "nature landscape"
 
 
-def build_queries(ai: AIClient, shots: list[Shot]) -> list[ShotQuery]:
-    """Exactly one usable query per shot, whatever the model returns."""
+def build_queries(ai: AIClient, shots: list[Shot], topic: str = "") -> list[ShotQuery]:
+    """Build literal, topic-anchored searches; never invent a different subject."""
     numbered = "\n".join(f"{i + 1}. {s.text}" for i, s in enumerate(shots))
     try:
         queries = ai.generate(
@@ -55,19 +55,30 @@ def build_queries(ai: AIClient, shots: list[Shot]) -> list[ShotQuery]:
             "- source 'stock': generic filmed scenes, such as 'honey dripping spoon'. Prefer this.\n"
             "- source 'archive': real pictures from Wikimedia Commons. Use it only when the shot names one specific "
             "historical person, place, artwork, species, machine or space object, and query exactly that name.\n"
-            "Show what the shot says, not its mood. Do not repeat a query.\n"
-            "Never ask for buttons, logos, text, interfaces or subscribe "
-            f"animations.\n\n{numbered}", Queries, temperature=0.7).shots
+            "Show only literal objects, animals, people or places explicitly named in that narration. "
+            "Never invent a different animal, person, place, prop or metaphor. Avoid mood-only searches. "
+            "For every stock query, include at least one exact subject word from the video topic below. "
+            "If a shot is abstract, search for the named topic subject doing the literal action. "
+            "Do not use unrelated filler footage. Do not repeat a query.\n"
+            "Never ask for buttons, logos, text, interfaces or subscribe animations.\n"
+            f"VIDEO TOPIC: {topic}\n\n{numbered}", Queries, temperature=0.2).shots
     except AIError as exc:
         logger.warning("Using keyword queries because the AI failed: %s", exc)
         queries = []
     result = []
+    topic_words = keywords(topic)
     for i, shot in enumerate(shots):
         planned = queries[i] if i < len(queries) else None
         if planned and planned.query.strip() and not _BANNED.search(planned.query):
-            result.append(ShotQuery(source=planned.source, query=" ".join(planned.query.split())))
+            query = " ".join(planned.query.split())
+            if topic_words and not (keywords(query) & topic_words):
+                query = " ".join([*sorted(topic_words)[:2], query])
+            result.append(ShotQuery(source="stock", query=query))
         else:
-            result.append(ShotQuery(source="stock", query=fallback_query(shot.text)))
+            fallback = fallback_query(shot.text)
+            if topic_words and not (keywords(fallback) & topic_words):
+                fallback = " ".join([*sorted(topic_words)[:2], fallback])
+            result.append(ShotQuery(source="stock", query=fallback))
     return result
 
 
@@ -90,16 +101,16 @@ class VisualFetcher:
         self.pixabay_key = settings.pixabay_api_key
         self.session = session or make_session(settings.wikimedia_contact)
 
-    def fetch(self, shots: list[Shot], spec: FormatSpec, folder: Path) -> tuple[list[Clip], list[str]]:
-        """Returns one clip per shot and the asset ids to remember."""
+    def fetch(self, shots: list[Shot], spec: FormatSpec, folder: Path, topic: str = "") -> tuple[list[Clip], list[str]]:
+        """Returns only topic-matched footage; incomplete coverage fails safely."""
         folder.mkdir(parents=True, exist_ok=True)
         count = len(shots)
-        queries = build_queries(self.ai, shots)
+        queries = build_queries(self.ai, shots, topic)
         logger.info("Footage queries: %s", [f"{q.source}: {q.query}" for q in queries])
         used = self.db.recent_assets()
         picks = []
         for query in queries:  # sequential, so that two scenes cannot pick the same asset
-            pick = self._find(query, spec, used)
+            pick = self._find(query, spec, used, topic)
             if pick:
                 used.add(pick["asset"])
             picks.append(pick)
@@ -108,32 +119,24 @@ class VisualFetcher:
             clips = list(pool.map(lambda p: self._download(p[1], folder / f"clip_{p[0]:02d}"), enumerate(picks)))
         found = [c for c in clips if c]
         logger.info("Found footage for %d of %d scenes", len(found), count)
-        minimum = max(MIN_UNIQUE_CLIPS, int(count * MIN_FOUND_RATIO + 0.999))
-        if len(found) < minimum:
+        minimum = max(MIN_UNIQUE_CLIPS, int(count * 0.8 + 0.999))
+        if len(found) < minimum or len(found) != count:
             raise QualityError(
-                f"Footage found for only {len(found)} of {count} scenes; "
-                f"at least {minimum} distinct clips are needed"
-            )
-        # Reuse downloaded clips for gaps, cycling through distinct assets rather than
-        # rendering blank scenes or repeating the same clip in adjacent scenes.
-        filled = [c or found[(i + len(found) // 2) % len(found)] for i, c in enumerate(clips)]
-        if len(found) < count:
-            logger.warning(
-                "Reusing %d unique footage clips across %d scenes; no blank scenes will be rendered",
-                len(found), count,
+                f"Topic-matched footage found for only {len(found)} of {count} scenes. "
+                "No unrelated clips were reused; improve search results or use AI visuals."
             )
         assets = [p["asset"] for p, c in zip(picks, clips, strict=True) if p and c]
-        return filled, assets
+        return found, assets
 
-    def _find(self, query: ShotQuery, spec: FormatSpec, used: set[str]) -> dict[str, Any] | None:
+    def _find(self, query: ShotQuery, spec: FormatSpec, used: set[str], topic: str = "") -> dict[str, Any] | None:
         """The first source with an unused result."""
         text = query.query
         return ((query.source == "archive" and self._search_commons(text, used))
                 or (self.pexels_key and self._search("video", text, spec, used))
-                or (self.pixabay_key and self._search_pixabay(text, spec, used))
+                or (self.pixabay_key and self._search_pixabay(text, spec, used, topic))
                 or (self.pexels_key and self._search("photo", text, spec, used)) or None)
 
-    def _search_pixabay(self, query: str, spec: FormatSpec, used: set[str]) -> dict[str, Any] | None:
+    def _search_pixabay(self, query: str, spec: FormatSpec, used: set[str], topic: str = "") -> dict[str, Any] | None:
         try:
             response = self.session.get("https://pixabay.com/api/videos/", timeout=20, params={
                 "key": self.pixabay_key, "q": query, "per_page": 20, "safesearch": "true"})
@@ -143,8 +146,15 @@ class VisualFetcher:
             # The key is part of the URL, so only the type of the error is logged.
             logger.warning("Pixabay search failed for '%s': %s", query, type(exc).__name__)
             return None
+        topic_words = keywords(topic)
+        query_words = keywords(query)
         for hit in hits:
             asset = f"pixabay:video:{hit['id']}"
+            tags = keywords(hit.get("tags", ""))
+            if topic_words and not (tags & topic_words):
+                continue
+            if query_words and not (tags & query_words):
+                continue
             files = [{**f, "link": f.get("url")} for f in hit["videos"].values()]
             file = choose_video_file(files, spec.size)
             # Pixabay cannot filter videos by orientation; a landscape clip would lose most of its width in a Short.
