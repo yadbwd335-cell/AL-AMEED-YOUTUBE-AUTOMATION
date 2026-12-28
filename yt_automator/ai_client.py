@@ -27,14 +27,17 @@ _COOLDOWN_SECONDS = 600
 
 class AIClient:
     def __init__(self, api_key: str, models: tuple[str, ...], writer_models: tuple[str, ...] = (), *,
-                 attempts: int = 3, client: genai.Client | None = None, cloudflare_account_id: str = "",\n                 cloudflare_api_token: str = "", db: Database | None = None):
+                 attempts: int = 3, client: genai.Client | None = None, cloudflare_account_id: str = "",
+                 cloudflare_api_token: str = "", db: Database | None = None):
         self.models = models
         self.writer_models = writer_models
         self.attempts = attempts
         self.unavailable: dict[str, str] = {}  # model -> reason, reported in the run summary
         self._busy_until: dict[str, float] = {}  # overloaded models are asked last until then
-        self._client = client or genai.Client(
-            api_key=api_key, http_options=types.HttpOptions(timeout=_TIMEOUT_MS))
+        self._client = client or (genai.Client(
+            api_key=api_key, http_options=types.HttpOptions(timeout=_TIMEOUT_MS)) if api_key else None)
+        self._cloudflare = (CloudflareTextClient(cloudflare_account_id, cloudflare_api_token, db)
+                            if cloudflare_account_id and cloudflare_api_token and db else None)
 
     def generate(self, prompt: str, schema: type[T], *, temperature: float = 1.0, writer: bool = False) -> T:
         """Returns a validated ``schema`` instance from the first model that produces one.
@@ -82,9 +85,17 @@ class AIClient:
                 # Free limits are counted per minute, so a 429 needs a longer pause.
                 pause = 20 * attempt if reason == "HTTP 429" else min(30, 5 * 2 ** (attempt - 1))
                 time.sleep(pause + random.uniform(0, 2))  # noqa: S311
-        if self._cloudflare is not None:\n            try:\n                return self._cloudflare.generate(prompt, schema, temperature=temperature)\n            except AIError as exc:\n                logger.warning("Cloudflare text fallback failed: %s", exc)\n                raise AIError(f"Gemini and Cloudflare failed. Gemini: {last_error}; Cloudflare: {exc}") from exc\n        raise AIError(f"All Gemini models failed. Last error: {last_error}") from last_error
+        if self._cloudflare is not None:
+            try:
+                return self._cloudflare.generate(prompt, schema, temperature=temperature)
+            except AIError as exc:
+                logger.warning("Cloudflare text fallback failed: %s", exc)
+                raise AIError(f"Gemini and Cloudflare failed. Gemini: {last_error}; Cloudflare: {exc}") from exc
+        raise AIError(f"All Gemini models failed. Last error: {last_error}") from last_error
 
     def missing_models(self) -> list[str]:
         """Configured models that the API key cannot use."""
-        if self._client is None:\n            return list(dict.fromkeys(self.models + self.writer_models))\n        available = {(m.name or "").removeprefix("models/") for m in self._client.models.list()}
+        if self._client is None:
+            return list(dict.fromkeys(self.models + self.writer_models))
+        available = {(m.name or "").removeprefix("models/") for m in self._client.models.list()}
         return [m for m in dict.fromkeys(self.models + self.writer_models) if m not in available]
