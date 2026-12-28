@@ -94,6 +94,7 @@ class Settings:
     music_volume_db: float = -22.0
 
     privacy_status: str = "public"
+    made_for_kids: bool = True
     approval_mode: bool = False
     publish_time: str = ""
     publish_timezone: str = "UTC"
@@ -218,6 +219,7 @@ _ENV = {
     "MUSIC_DIR": ("music_dir", _path),
     "MUSIC_VOLUME_DB": ("music_volume_db", float),
     "YOUTUBE_PRIVACY_STATUS": ("privacy_status", str),
+    "YOUTUBE_MADE_FOR_KIDS": ("made_for_kids", _bool),
     "APPROVAL_MODE": ("approval_mode", _bool),
     "PUBLISH_TIME": ("publish_time", str),
     "PUBLISH_TIMEZONE": ("publish_timezone", str),
