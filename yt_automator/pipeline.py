@@ -178,7 +178,7 @@ class Pipeline:
             except AIError as exc:
                 result.warnings.append(f"AI visuals failed, free footage was used: {exc}")
                 logger.warning(result.warnings[-1])
-        return self.visuals.fetch(shots, spec, folder)
+        return self.visuals.fetch(shots, spec, folder, topic)
 
     def _thumbnail(self, video: Path, script: Script, folder: Path, duration: float, result: JobResult) -> Path | None:
         if not self.settings.custom_thumbnails or not script.thumbnail_text:
