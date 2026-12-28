@@ -143,3 +143,22 @@ def test_daily_limit_moves_on_without_waiting(monkeypatch):
     ai.generate("p", Out, writer=True)
     ai.generate("p", Out)
     assert calls == ["w", "a", "a"] and "daily limit" in ai.unavailable["w"]
+
+
+def test_cloudflare_is_used_after_gemini_daily_quota(monkeypatch, db):
+    limit = errors.APIError(
+        429, {"error": {"code": 429, "message": "GenerateRequestsPerDayPerProject", "status": "R"}}
+    )
+    calls = []
+
+    def generate_content(model, contents, config):
+        calls.append(model)
+        raise limit
+
+    fallback = SimpleNamespace(generate=lambda prompt, schema, temperature=1.0: schema(value=42))
+    monkeypatch.setattr(ai_client, "CloudflareTextClient", lambda *args: fallback)
+    fake = SimpleNamespace(models=SimpleNamespace(generate_content=generate_content))
+    ai = AIClient("k", ("a", "b"), attempts=1, client=fake,
+                  cloudflare_account_id="account", cloudflare_api_token="token", db=db)
+    assert ai.generate("prompt", Out).value == 42
+    assert calls == ["a", "b"]
