@@ -67,19 +67,30 @@ def build_queries(ai: AIClient, shots: list[Shot], topic: str = "") -> list[Shot
         queries = []
     result = []
     topic_words = keywords(topic)
+    # Keep the first two meaningful words in their original order. Sorting a set
+    # can select action words (for example "bamboo eating") instead of the subject.
+    topic_terms = [
+        word for word in re.findall(r"[a-z0-9]+", topic.lower())
+        if keywords(word)
+    ]
+    anchor_terms = topic_terms[:2]
+    anchor_words = keywords(" ".join(anchor_terms))
+    anchor_phrase = " ".join(anchor_terms)
     for i, shot in enumerate(shots):
         planned = queries[i] if i < len(queries) else None
         if planned and planned.query.strip() and not _BANNED.search(planned.query):
             query = " ".join(planned.query.split())
             source = planned.source
-            if topic_words and not (keywords(query) & topic_words):
-                query = " ".join([*sorted(topic_words)[:2], query])
+            # A shared action word such as "eating" is not enough: each stock
+            # search must contain a distinctive subject word from the topic.
+            if anchor_words and not (keywords(query) & anchor_words):
+                query = " ".join(part for part in (anchor_phrase, query) if part)
                 source = "stock"
             result.append(ShotQuery(source=source, query=query))
         else:
             fallback = fallback_query(shot.text)
-            if topic_words and not (keywords(fallback) & topic_words):
-                fallback = " ".join([*sorted(topic_words)[:2], fallback])
+            if anchor_words and not (keywords(fallback) & anchor_words):
+                fallback = " ".join(part for part in (anchor_phrase, fallback) if part)
             result.append(ShotQuery(source="stock", query=fallback))
     return result
 
