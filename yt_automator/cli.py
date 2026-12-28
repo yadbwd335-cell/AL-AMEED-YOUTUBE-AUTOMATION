@@ -81,7 +81,7 @@ def cmd_run(settings: Settings, args: argparse.Namespace) -> int:
         return 0
     notes: list[str] = []
     try:
-        if not settings.gemini_api_key and not settings.draws_pictures:
+        if not settings.gemini_api_key and not (settings.cloudflare_account_id and settings.cloudflare_api_token):
             settings.require("gemini_api_key")
         db = Database(settings.db_file)
         ai = AIClient(settings.gemini_api_key, settings.gemini_models, settings.gemini_writer_models,
