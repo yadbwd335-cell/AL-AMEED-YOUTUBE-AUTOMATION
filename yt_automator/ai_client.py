@@ -61,7 +61,10 @@ class AIClient:
                 except errors.APIError as exc:
                     last_error = exc
                     if exc.code in _AUTH_CODES or "API key not valid" in str(exc):
-                        raise AIError(f"Gemini rejected the API key or project: {exc}") from exc
+                        if self._cloudflare is None:
+                            raise AIError(f"Gemini rejected the API key or project: {exc}") from exc
+                        self.unavailable[model] = "Gemini credentials rejected; using Cloudflare fallback"
+                        break
                     if exc.code == 404:
                         # A retired model stays retired: do not ask it again in this run.
                         self.unavailable[model] = "model not found or retired; update the model list"
