@@ -81,7 +81,7 @@ def cmd_run(settings: Settings, args: argparse.Namespace) -> int:
         return 0
     notes: list[str] = []
     try:
-        settings.require("gemini_api_key", "pexels_api_key")
+        settings.require("gemini_api_key")
         db = Database(settings.db_file)
         ai = AIClient(settings.gemini_api_key, settings.gemini_models, settings.gemini_writer_models)
         client = None
@@ -155,7 +155,7 @@ def cmd_report(settings: Settings, _: argparse.Namespace) -> int:
 def cmd_doctor(settings: Settings, _: argparse.Namespace) -> int:
     """Runs every check, so that one pass shows everything that needs attention."""
     def keys() -> str:
-        settings.require("gemini_api_key", "pexels_api_key")
+        settings.require("gemini_api_key")
         return "set"
 
     def models() -> str:
