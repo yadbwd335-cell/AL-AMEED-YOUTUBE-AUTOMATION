@@ -94,18 +94,16 @@ def test_footage_is_not_repeated_and_key_stays_with_the_api(settings, db, tmp_pa
     assert all(h is None for u, h, _ in session.calls if "cdn" in u)
 
 
-def test_minimum_footage_threshold_allows_five_of_twelve_scenes():
-    from yt_automator.visuals import MIN_FOUND_RATIO, MIN_UNIQUE_CLIPS
-
-    minimum = max(MIN_UNIQUE_CLIPS, int(12 * MIN_FOUND_RATIO + 0.999))
-    assert minimum == 5
-    assert 5 >= minimum
-    assert 4 < minimum
+def test_queries_are_anchored_to_the_video_topic():
+    ai = FakeAI(Queries=plan("horses eating grass", "green leaves"))
+    queries = build_queries(ai, SHOTS[:2], "Giant Panda Eating Bamboo")
+    assert all({"giant", "panda"} & set(q.query.lower().split()) for q in queries)
+    assert queries[0].source == "stock"
 
 
-def test_missing_scene_is_filled_and_too_many_fail(settings, db, tmp_path):
-    clips, assets = fetch(settings, db, tmp_path, Session(broken=("cdn/9",)))
-    assert len(clips) == 3 and len(assets) == 2 and all(c.path for c in clips)
+def test_missing_scene_fails_instead_of_reusing_unrelated_footage(settings, db, tmp_path):
+    with pytest.raises(QualityError, match="No unrelated clips were reused"):
+        fetch(settings, db, tmp_path, Session(broken=("cdn/9",)))
     with pytest.raises(QualityError):
         fetch(settings, db, tmp_path, Session(broken=("cdn/9", "cdn/1")))
 
