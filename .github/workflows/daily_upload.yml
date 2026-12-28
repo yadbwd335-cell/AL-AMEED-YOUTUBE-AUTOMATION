@@ -83,10 +83,10 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           GEMINI_MODELS: ${{ vars.GEMINI_MODELS }}
-          CHANNEL_NICHE: ${{ vars.CHANNEL_NICHE }}
-          TOPIC_CATEGORIES: ${{ vars.TOPIC_CATEGORIES }}
-          CONTENT_LANGUAGE: ${{ vars.CONTENT_LANGUAGE }}
-          FACT_CHECK: ${{ vars.FACT_CHECK }}
+          CHANNEL_NICHE: ${{ vars.CHANNEL_NICHE || 'fun, age-appropriate educational videos and original playful stories for young children' }}
+          TOPIC_CATEGORIES: ${{ vars.TOPIC_CATEGORIES || 'animals, colors, shapes, numbers, simple science, kindness, friendship, everyday learning, original characters and stories' }}
+          CONTENT_LANGUAGE: ${{ vars.CONTENT_LANGUAGE || 'English' }}
+          FACT_CHECK: ${{ vars.FACT_CHECK || 'true' }}
           DAILY_SHORTS_COUNT: ${{ vars.DAILY_SHORTS_COUNT }}
           DAILY_LONGFORM_COUNT: ${{ vars.DAILY_LONGFORM_COUNT }}
           VISUAL_MODE: ${{ (inputs.visual_mode && inputs.visual_mode != 'default') && inputs.visual_mode || vars.VISUAL_MODE }}
