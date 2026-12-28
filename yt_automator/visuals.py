@@ -161,18 +161,43 @@ class VisualFetcher:
         topic_words = keywords(topic)
         query_words = keywords(query)
         shot_words = query_words - topic_words
-        for hit in hits:
-            asset = f"pixabay:video:{hit['id']}"
-            tags = keywords(hit.get("tags", ""))
-            if topic_words and not (tags & topic_words):
+        # Try the detailed shot first, then progressively broader searches for the
+        # same topic. This avoids failing a whole video just because Pixabay has
+        # no tag for a subtle action such as "anxious" or "lonely".
+        topic_terms = [
+            word for word in re.findall(r"[a-z0-9]+", topic.lower())
+            if keywords(word)
+        ]
+        searches = [(query, True)]
+        if topic_terms:
+            searches.append((topic_terms[0], False))
+            if len(topic_terms) > 1:
+                searches.append((" ".join(topic_terms[:2]), False))
+        seen: set[str] = set()
+        for search_query, require_shot_match in dict.fromkeys(searches):
+            try:
+                response = self.session.get("https://pixabay.com/api/videos/", timeout=20, params={
+                    "key": self.pixabay_key, "q": search_query, "per_page": 20, "safesearch": "true"})
+                response.raise_for_status()
+                hits = response.json().get("hits", [])
+            except (requests.RequestException, ValueError) as exc:
+                logger.warning("Pixabay search failed for '%s': %s", search_query, type(exc).__name__)
                 continue
-            if shot_words and not (tags & shot_words):
-                continue
-            files = [{**f, "link": f.get("url")} for f in hit["videos"].values()]
-            file = choose_video_file(files, spec.size)
-            # Pixabay cannot filter videos by orientation; a landscape clip would lose most of its width in a Short.
-            if asset not in used and file and (file["height"] > file["width"]) == (spec.orientation == "portrait"):
-                return {"asset": asset, "url": file["link"], "kind": "video", "credit": f"{hit['user']} (Pixabay)"}
+            for hit in hits:
+                asset = f"pixabay:video:{hit['id']}"
+                if asset in seen:
+                    continue
+                seen.add(asset)
+                tags = keywords(hit.get("tags", ""))
+                if topic_words and not (tags & topic_words):
+                    continue
+                if require_shot_match and shot_words and not (tags & shot_words):
+                    continue
+                files = [{**f, "link": f.get("url")} for f in hit["videos"].values()]
+                file = choose_video_file(files, spec.size)
+                # Pixabay cannot filter videos by orientation; a landscape clip would lose most of its width in a Short.
+                if asset not in used and file and (file["height"] > file["width"]) == (spec.orientation == "portrait"):
+                    return {"asset": asset, "url": file["link"], "kind": "video", "credit": f"{hit['user']} (Pixabay)"}
         return None
 
     def _search_commons(self, query: str, used: set[str]) -> dict[str, Any] | None:
