@@ -25,7 +25,7 @@ _COOLDOWN_SECONDS = 600
 
 class AIClient:
     def __init__(self, api_key: str, models: tuple[str, ...], writer_models: tuple[str, ...] = (), *,
-                 attempts: int = 4, client: genai.Client | None = None):
+                 attempts: int = 3, client: genai.Client | None = None):
         self.models = models
         self.writer_models = writer_models
         self.attempts = attempts
