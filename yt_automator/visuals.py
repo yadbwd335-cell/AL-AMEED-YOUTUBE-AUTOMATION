@@ -66,7 +66,6 @@ def build_queries(ai: AIClient, shots: list[Shot], topic: str = "") -> list[Shot
         logger.warning("Using keyword queries because the AI failed: %s", exc)
         queries = []
     result = []
-    topic_words = keywords(topic)
     # Keep the first two meaningful words in their original order. Sorting a set
     # can select action words (for example "bamboo eating") instead of the subject.
     topic_terms = [
