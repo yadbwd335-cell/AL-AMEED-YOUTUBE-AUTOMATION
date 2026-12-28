@@ -49,7 +49,7 @@ class AIClient:
             automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True))
         last_error: Exception | None = None
 
-        wanted = dict.fromkeys((self.writer_models if writer else ()) + self.models)
+        wanted = dict.fromkeys((self.writer_models if writer else ()) + self.models) if self._client else {}
         now = time.monotonic()
         for model in sorted(wanted, key=lambda m: self._busy_until.get(m, 0) > now):  # keeps the order otherwise
             if model in self.unavailable:
