@@ -114,8 +114,8 @@ def test_pixabay_relaxes_scene_tags_but_keeps_topic_match(settings, db):
     session = Pixabay()
     fetcher = VisualFetcher(settings, db, FakeAI(), session)
     pick = fetcher._search_pixabay("lonely cow", FORMATS["short"], set(), "Cows Have Best Friends")
-    assert pick is not None and pick["asset"] == "pixabay:video:2"
-    assert session.queries == ["lonely cow", "cows"]
+    assert pick is not None and pick["asset"] == "pixabay:video:3"
+    assert session.queries == ["lonely cow", "cows", "cows have"]
 
 
 def test_queries_are_anchored_to_the_video_topic():
