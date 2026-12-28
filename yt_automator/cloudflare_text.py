@@ -10,9 +10,9 @@ from typing import TypeVar
 import requests
 from pydantic import BaseModel, ValidationError
 
+from yt_automator.database import Database
 from yt_automator.errors import AIError
 from yt_automator.images import DAILY_NEURONS
-from yt_automator.database import Database
 
 logger = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseModel)
