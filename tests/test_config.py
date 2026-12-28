@@ -20,6 +20,7 @@ def env(tmp_path, **extra):
 def test_empty_variables_mean_default(base):
     s = load_settings(env=env(base, GEMINI_MODELS="", DAILY_SHORTS_COUNT=" ", APPROVAL_MODE=""))
     assert s.shorts_count == 1 and s.gemini_models[0] == "gemini-3.5-flash-lite" and not s.approval_mode
+    assert s.made_for_kids is True
     assert not s.draws_pictures  # works without any optional account
 
 
@@ -46,3 +47,10 @@ def test_secrets_are_refused_in_profiles_and_hidden_in_repr(base):
     with pytest.raises(ConfigError, match="secret"):
         load_settings("x", env(base))
     assert "topsecret" not in repr(load_settings(env=env(base, GEMINI_API_KEY="topsecret")))
+
+
+def test_made_for_kids_can_be_explicitly_configured(base):
+    assert load_settings(env=env(base, YOUTUBE_MADE_FOR_KIDS="true")).made_for_kids is True
+    assert load_settings(env=env(base, YOUTUBE_MADE_FOR_KIDS="false")).made_for_kids is False
+    with pytest.raises(ConfigError):
+        load_settings(env=env(base, YOUTUBE_MADE_FOR_KIDS="sometimes"))
