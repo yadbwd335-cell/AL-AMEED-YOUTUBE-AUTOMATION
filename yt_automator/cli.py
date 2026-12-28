@@ -81,9 +81,12 @@ def cmd_run(settings: Settings, args: argparse.Namespace) -> int:
         return 0
     notes: list[str] = []
     try:
-        settings.require("gemini_api_key")
+        if not settings.gemini_api_key and not settings.draws_pictures:
+            settings.require("gemini_api_key")
         db = Database(settings.db_file)
-        ai = AIClient(settings.gemini_api_key, settings.gemini_models, settings.gemini_writer_models)
+        ai = AIClient(settings.gemini_api_key, settings.gemini_models, settings.gemini_writer_models,
+                      cloudflare_account_id=settings.cloudflare_account_id,
+                      cloudflare_api_token=settings.cloudflare_api_token, db=db)
         client = None
         if not args.dry_run:
             # Checked first: a revoked token should fail in seconds, not after rendering.
