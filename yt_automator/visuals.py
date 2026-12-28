@@ -84,7 +84,8 @@ def choose_video_file(files: list[dict[str, Any]], size: tuple[int, int]) -> dic
 class VisualFetcher:
     def __init__(self, settings: Settings, db: Database, ai: AIClient, session: requests.Session | None = None):
         self.db, self.ai = db, ai
-        self.api_headers = {"Authorization": settings.pexels_api_key}
+        self.pexels_key = settings.pexels_api_key
+        self.api_headers = {"Authorization": self.pexels_key}
         self.pixabay_key = settings.pixabay_api_key
         self.session = session or make_session(settings.wikimedia_contact)
 
@@ -117,9 +118,9 @@ class VisualFetcher:
         """The first source with an unused result."""
         text = query.query
         return ((query.source == "archive" and self._search_commons(text, used))
-                or self._search("video", text, spec, used)
+                or (self.pexels_key and self._search("video", text, spec, used))
                 or (self.pixabay_key and self._search_pixabay(text, spec, used))
-                or self._search("photo", text, spec, used) or None)
+                or (self.pexels_key and self._search("photo", text, spec, used)) or None)
 
     def _search_pixabay(self, query: str, spec: FormatSpec, used: set[str]) -> dict[str, Any] | None:
         try:
