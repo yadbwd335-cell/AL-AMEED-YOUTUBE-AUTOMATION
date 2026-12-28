@@ -41,7 +41,7 @@ def world(settings, db, tmp_path, make_media, monkeypatch):
         return words_for(text), voice_name
 
     class Visuals:
-        def fetch(self, shots, spec, folder):
+        def fetch(self, shots, spec, folder, topic=""):
             return [Clip(str(clip), "image", "Ann") for _ in shots], ["pexels:photo:1"]
 
     monkeypatch.setattr(module.tts, "synthesize", synthesize)
