@@ -128,7 +128,11 @@ jobs:
         if: always() && steps.pipeline.outcome != 'skipped'
         run: |
           python -m yt_automator state export "state/$CHANNEL.jsonl"
-          scripts/state.sh push "state/$CHANNEL.jsonl"
+          if [ -s "state/$CHANNEL.jsonl" ]; then
+            scripts/state.sh push "state/$CHANNEL.jsonl"
+          else
+            echo "No database state to persist"
+          fi
 
       - name: Attach report, log and dry-run videos
         if: always() && steps.pipeline.outcome != 'skipped'
