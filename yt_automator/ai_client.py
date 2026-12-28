@@ -12,9 +12,9 @@ from google import genai
 from google.genai import errors, types
 from pydantic import BaseModel, ValidationError
 
-from yt_automator.errors import AIError
 from yt_automator.cloudflare_text import CloudflareTextClient
 from yt_automator.database import Database
+from yt_automator.errors import AIError
 
 logger = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseModel)
