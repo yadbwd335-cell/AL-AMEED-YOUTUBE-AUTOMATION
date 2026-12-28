@@ -25,6 +25,7 @@ logger = logging.getLogger(__name__)
 MODEL = "@cf/black-forest-labs/flux-2-klein-4b"
 SIZES = {"9:16": (768, 1344), "16:9": (1344, 768)}
 DAILY_NEURONS = 9_500
+IMAGE_DAILY_NEURONS = 8_000
 _NEURONS_PER_TILE = 26.05
 _ATTEMPTS = 3
 
@@ -47,7 +48,7 @@ class ImageClient:
         for attempt in range(1, _ATTEMPTS + 1):
             with self._lock:
                 # Reserved before the request, because a request that times out may still count.
-                if not self.db.reserve_neurons(neurons(size), DAILY_NEURONS):
+                if not self.db.reserve_neurons(neurons(size), IMAGE_DAILY_NEURONS):
                     raise AIError("The free daily picture allowance is used up")
             try:
                 # The model takes multipart form fields, also when there is no file.
