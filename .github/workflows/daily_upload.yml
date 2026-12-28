@@ -124,8 +124,8 @@ jobs:
           if [ -n "$LONGS" ]; then args+=(--longs "$LONGS"); fi
           python -m yt_automator run "${args[@]}"
 
-      - name: Save publishing history
-        if: always() && steps.pipeline.outcome != 'skipped' && env.DRY_RUN != 'true'
+      - name: Save database state and daily AI usage
+        if: always() && steps.pipeline.outcome != 'skipped'
         run: |
           python -m yt_automator state export "state/$CHANNEL.jsonl"
           scripts/state.sh push "state/$CHANNEL.jsonl"
