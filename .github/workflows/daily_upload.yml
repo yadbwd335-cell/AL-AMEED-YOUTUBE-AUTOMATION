@@ -2,8 +2,7 @@ name: Daily YouTube Automation Pipeline
 
 on:
   schedule:
-    # 12:17 UTC = 6:17 PM in Dhaka. GitHub delays scheduled runs, most of all at full hours.
-    # For an exact publishing time set the PUBLISH_TIME variable.
+    # Scheduled runs remain render-only until manually reviewed.
     - cron: '17 12 * * *'
   workflow_dispatch:
     inputs:
@@ -26,7 +25,7 @@ on:
         default: default
 
 permissions:
-  contents: write # only for the automation-state branch
+  contents: write
 
 concurrency:
   group: youtube-pipeline
@@ -38,7 +37,8 @@ jobs:
     timeout-minutes: 90
     env:
       CHANNEL: ${{ vars.CHANNEL || 'default' }}
-      DRY_RUN: ${{ inputs.dry_run || false }}
+      # Scheduled runs are always render-only. Manual runs default to dry_run=true.
+      DRY_RUN: ${{ github.event_name == 'schedule' || inputs.dry_run }}
     steps:
       - uses: actions/checkout@v7
 
@@ -82,7 +82,6 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          # Repository variables. An undefined one is empty, which means "use the default".
           GEMINI_MODELS: ${{ vars.GEMINI_MODELS }}
           CHANNEL_NICHE: ${{ vars.CHANNEL_NICHE }}
           TOPIC_CATEGORIES: ${{ vars.TOPIC_CATEGORIES }}
@@ -105,9 +104,9 @@ jobs:
           TRANSITION_SECONDS: ${{ vars.TRANSITION_SECONDS }}
           SOUND_EFFECTS: ${{ vars.SOUND_EFFECTS }}
           MUSIC_VOLUME_DB: ${{ vars.MUSIC_VOLUME_DB }}
-          YOUTUBE_PRIVACY_STATUS: ${{ vars.YOUTUBE_PRIVACY_STATUS }}
+          YOUTUBE_PRIVACY_STATUS: ${{ vars.YOUTUBE_PRIVACY_STATUS || 'private' }}
           YOUTUBE_CATEGORY_ID: ${{ vars.YOUTUBE_CATEGORY_ID }}
-          APPROVAL_MODE: ${{ vars.APPROVAL_MODE }}
+          APPROVAL_MODE: ${{ vars.APPROVAL_MODE || 'true' }}
           PUBLISH_TIME: ${{ vars.PUBLISH_TIME }}
           PUBLISH_TIMEZONE: ${{ vars.PUBLISH_TIMEZONE }}
           DECLARE_SYNTHETIC_MEDIA: ${{ vars.DECLARE_SYNTHETIC_MEDIA }}
@@ -124,7 +123,6 @@ jobs:
           if [ -n "$LONGS" ]; then args+=(--longs "$LONGS"); fi
           python -m yt_automator run "${args[@]}"
 
-      # Also after a failed run: one video may be online although the other one failed.
       - name: Save publishing history
         if: always() && steps.pipeline.outcome != 'skipped' && env.DRY_RUN != 'true'
         run: |
