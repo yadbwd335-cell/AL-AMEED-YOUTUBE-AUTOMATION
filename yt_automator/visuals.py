@@ -150,12 +150,13 @@ class VisualFetcher:
             return None
         topic_words = keywords(topic)
         query_words = keywords(query)
+        shot_words = query_words - topic_words
         for hit in hits:
             asset = f"pixabay:video:{hit['id']}"
             tags = keywords(hit.get("tags", ""))
             if topic_words and not (tags & topic_words):
                 continue
-            if query_words and not (tags & query_words):
+            if shot_words and not (tags & shot_words):
                 continue
             files = [{**f, "link": f.get("url")} for f in hit["videos"].values()]
             file = choose_video_file(files, spec.size)
