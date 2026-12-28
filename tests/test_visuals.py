@@ -201,7 +201,7 @@ class Art:
 
     def generate(self, prompt, aspect_ratio):
         self.prompts.append(prompt)
-        if any(prompt.startswith(f"scene{i}\\n") for i in self.fail):
+        if any(prompt.startswith(f"scene{i}\n") for i in self.fail):
             raise AIError("no")
         return b"png"
 
