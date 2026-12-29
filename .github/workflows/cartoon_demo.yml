@@ -1,6 +1,8 @@
 name: Render 2D Cartoon Demo
 
 on:
+  push:
+    branches: [prototype/2d-cartoon-engine]
   workflow_dispatch:
 
 permissions:
