@@ -1,7 +1,8 @@
 """The whole pipeline with real rendering and fake network services."""
 
-from dataclasses import replace
 import json
+from dataclasses import replace
+from pathlib import Path
 
 import pytest
 from conftest import FakeAI, words_for
@@ -94,7 +95,7 @@ def test_ai_review_concern_holds_video_without_upload(world, db):
     assert result.status == "pending_adult_review"
     assert result.video_id is None
     assert youtube.uploads == []
-    report = json.loads((__import__("pathlib").Path(result.path).parent / "content_review.json").read_text())
+    report = json.loads((Path(result.path).parent / "content_review.json").read_text())
     assert report["verdict"] == "needs_adult_review"
     assert db.history() == []
 
