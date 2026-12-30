@@ -5,7 +5,8 @@ from __future__ import annotations
 import logging
 import random
 import time
-from typing import TypeVar
+from pathlib import Path
+from typing import Literal, TypeVar
 
 import httpx2
 from google import genai
@@ -23,6 +24,15 @@ _TRANSIENT_CODES = {408, 429, 500, 502, 503, 504}
 _AUTH_CODES = {401, 403}
 _TIMEOUT_MS = 120_000
 _COOLDOWN_SECONDS = 600
+
+
+class VideoContentReview(BaseModel):
+    """AI-assisted content review. A clear result still requires an adult's approval."""
+
+    verdict: Literal["clear_for_adult_review", "needs_adult_review", "reject"]
+    summary: str
+    issues: list[str]
+    confidence: float
 
 
 class AIClient:
@@ -102,3 +112,60 @@ class AIClient:
             return list(dict.fromkeys(self.models + self.writer_models))
         available = {(m.name or "").removeprefix("models/") for m in self._client.models.list()}
         return [m for m in dict.fromkeys(self.models + self.writer_models) if m not in available]
+
+    def review_video(self, video_path: Path) -> VideoContentReview:
+        """Inspect the rendered video with Gemini. This is advisory and never authorizes publishing."""
+        if self._client is None:
+            raise AIError("Video content review requires a configured Gemini API key")
+        if not video_path.is_file():
+            raise AIError(f"Video file not found: {video_path}")
+
+        uploaded = None
+        try:
+            uploaded = self._client.files.upload(file=video_path)
+            deadline = time.monotonic() + 300
+            while getattr(uploaded.state, "name", str(uploaded.state)) == "PROCESSING":
+                if time.monotonic() >= deadline:
+                    raise AIError("Gemini video processing timed out")
+                time.sleep(5)
+                uploaded = self._client.files.get(name=uploaded.name)
+
+            state = getattr(uploaded.state, "name", str(uploaded.state))
+            if state != "ACTIVE":
+                raise AIError(f"Gemini could not process the video (state: {state})")
+
+            prompt = (
+                "Review this complete video as an advisory quality and child-audience safety check. "
+                "Assess whether the story, visuals, spoken words, music and sound effects are suitable "
+                "for young children; flag frightening, dangerous imitation, bullying, hateful or sexual "
+                "content, misleading educational claims, disturbing or medical-looking imagery, broken "
+                "character continuity, unreadable captions, and obvious technical/content defects. "
+                "Do not infer that copyright is cleared; note any recognizable third-party characters, "
+                "music or footage as a concern. Be conservative: uncertainty means needs_adult_review. "
+                "Return verdict clear_for_adult_review only when no material concern is detected. "
+                "This verdict is NOT permission to publish. An adult must still inspect the video and "
+                "confirm its Made for Kids audience setting. Confidence must be between 0 and 1."
+            )
+            config = types.GenerateContentConfig(
+                response_mime_type="application/json",
+                response_schema=VideoContentReview,
+                temperature=0.1,
+                automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+            )
+            last_error = None
+            for model in self.models:
+                try:
+                    response = self._client.models.generate_content(
+                        model=model, contents=[uploaded, prompt], config=config
+                    )
+                    return VideoContentReview.model_validate_json(response.text or "")
+                except (errors.APIError, ValidationError, httpx2.HTTPError) as exc:
+                    last_error = exc
+                    logger.warning("Video review model %s failed: %s", model, exc)
+            raise AIError(f"All configured Gemini models failed video review: {last_error}") from last_error
+        finally:
+            if uploaded is not None:
+                try:
+                    self._client.files.delete(name=uploaded.name)
+                except Exception as exc:
+                    logger.warning("Could not delete temporary Gemini video upload: %s", exc)

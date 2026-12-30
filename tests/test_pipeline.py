@@ -1,6 +1,8 @@
 """The whole pipeline with real rendering and fake network services."""
 
+import json
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 from conftest import FakeAI, words_for
@@ -67,14 +69,67 @@ def world(settings, db, tmp_path, make_media, monkeypatch):
 
 def test_publishes_records_and_then_refuses_the_same_topic(world, db):
     youtube = FakeYouTube()
-    first, second = world(youtube).run(["short", "long"])
-    assert (first.status, first.video_id) == ("published", "video1")
+    first, second = world(youtube, approval_mode=True).run(["short", "long"])
+    assert (first.status, first.video_id) == ("pending_approval", "video1")
+    assert youtube.uploads[0]["status"]["privacyStatus"] == "private"
     row = db.history()[0]
     assert row["topic"] == "Honey never spoils in a jar" and row["category"] == "food"
     assert "Footage: Ann" in youtube.uploads[0]["snippet"]["description"]
     assert "https://en.wikipedia.org/wiki/Honey" in youtube.uploads[0]["snippet"]["description"]
     assert db.recent_assets() == {"pexels:photo:1"}
     assert second.status == "skipped" and len(youtube.uploads) == 1
+
+
+def test_ai_review_concern_holds_video_without_upload(world, db):
+    youtube = FakeYouTube()
+    pipeline = world(youtube, approval_mode=True)
+    pipeline.ai.answers["VideoContentReview"] = {
+        "verdict": "needs_adult_review",
+        "summary": "The visuals need a closer look.",
+        "issues": ["unclear visual continuity"],
+        "confidence": 0.72,
+    }
+
+    result = pipeline.run(["short"])[0]
+
+    assert result.status == "pending_adult_review"
+    assert result.video_id == ""
+    assert youtube.uploads == []
+    report = json.loads((Path(result.path).parent / "content_review.json").read_text())
+    assert report["verdict"] == "needs_adult_review"
+    assert db.history() == []
+
+
+def test_rejected_video_is_never_uploaded(world):
+    youtube = FakeYouTube()
+    pipeline = world(youtube, approval_mode=True)
+    pipeline.ai.answers["VideoContentReview"] = {
+        "verdict": "reject", "summary": "Unsuitable content.", "issues": ["unsafe imitation"], "confidence": 0.95,
+    }
+
+    result = pipeline.run(["short"])[0]
+
+    assert result.status == "pending_adult_review"
+    assert youtube.uploads == []
+
+
+def test_disabled_adult_approval_holds_even_clear_video(world):
+    youtube = FakeYouTube()
+    result = world(youtube, approval_mode=False).run(["short"])[0]
+
+    assert result.status == "pending_adult_review"
+    assert youtube.uploads == []
+
+
+def test_review_service_error_fails_closed(world):
+    youtube = FakeYouTube()
+    pipeline = world(youtube, approval_mode=True)
+    pipeline.ai.answers["VideoContentReview"] = RuntimeError("review service unavailable")
+
+    result = pipeline.run(["short"])[0]
+
+    assert result.status == "failed"
+    assert youtube.uploads == []
 
 
 def test_dry_run_leaves_no_trace(world, db):
@@ -86,17 +141,17 @@ def test_dry_run_leaves_no_trace(world, db):
 
 def test_failed_upload_returns_the_entry_and_other_jobs_continue(world, db):
     db.enqueue("script", "short", TEXT)
-    results = world(FakeYouTube(RuntimeError("offline"))).run(["short", "long"])
+    results = world(FakeYouTube(RuntimeError("offline")), approval_mode=True).run(["short", "long"])
     assert [r.status for r in results] == ["failed", "failed"]
     assert db.queue()[0]["status"] == "pending" and db.queue()[0]["attempts"] == 1
 
 
 def test_user_script_is_kept_verbatim_and_thumbnail_problem_is_a_warning(world, db):
     db.enqueue("script", "long", TEXT)
-    ai_title = world(FakeYouTube())
+    ai_title = world(FakeYouTube(), approval_mode=True)
     ai_title.ai.answers["Metadata"]["thumbnail_text"] = "HI"
     result = ai_title.run(["long"])[0]
-    assert result.status == "published" and db.history()[0]["script"] == TEXT
+    assert result.status == "pending_approval" and db.history()[0]["script"] == TEXT
     assert any("thumbnail" in w for w in result.warnings)
 
 

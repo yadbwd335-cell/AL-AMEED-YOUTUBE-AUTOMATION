@@ -25,6 +25,21 @@ class FakeAI:
             raise answer
         return schema.model_validate(answer)
 
+    def review_video(self, video_path):
+        from yt_automator.ai_client import VideoContentReview
+
+        answer = self.answers.get("VideoContentReview", {
+            "verdict": "clear_for_adult_review",
+            "summary": "Mock review result for pipeline tests.",
+            "issues": [],
+            "confidence": 0.9,
+        })
+        if isinstance(answer, Exception):
+            raise answer
+        if callable(answer):
+            answer = answer(video_path)
+        return VideoContentReview.model_validate(answer)
+
 
 @pytest.fixture
 def settings(tmp_path):
