@@ -25,6 +25,16 @@ class FakeAI:
             raise answer
         return schema.model_validate(answer)
 
+    def review_video(self, video_path):
+        from yt_automator.ai_client import VideoContentReview
+
+        return VideoContentReview(
+            verdict="clear_for_adult_review",
+            summary="Mock review result for pipeline tests.",
+            issues=[],
+            confidence=0.9,
+        )
+
 
 @pytest.fixture
 def settings(tmp_path):
