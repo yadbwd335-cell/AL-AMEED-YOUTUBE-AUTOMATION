@@ -31,18 +31,14 @@ def main() -> None:
         text=True,
     )
 
-    models = tuple(
-        item.strip()
-        for item in os.environ.get(
-            "GEMINI_MODELS",
-            "gemini-3.5-flash-lite,gemini-3.8-flash,gemini-3.6-flash",
-        ).split(",")
-        if item.strip()
+    configured_models = os.environ.get("GEMINI_MODELS") or (
+        "gemini-3.5-flash-lite,gemini-3.8-flash,gemini-3.6-flash"
     )
+    models = tuple(item.strip() for item in configured_models.split(",") if item.strip())
     reviewer = AIClient(api_key=api_key, models=models)
     result = reviewer.review_video(video)
     report.write_text(
-        json.dumps(result.model_dump(), ensure_ascii=False, indent=2) + "\\n",
+        json.dumps(result.model_dump(), ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
     print(json.dumps(result.model_dump(), ensure_ascii=False))
