@@ -22,7 +22,9 @@ def main() -> None:
             "ffmpeg", "-y", "-f", "lavfi", "-i",
             "color=c=skyblue:s=640x360:d=6:r=24",
             "-f", "lavfi", "-i", "sine=frequency=440:duration=6",
-            "-vf", "drawtext=text='AL AMEED GEMINI REVIEW TEST':fontcolor=white:fontsize=28:x=(w-text_w)/2:y=(h-text_h)/2",
+            "-vf",
+            "drawtext=text='AL AMEED GEMINI REVIEW TEST':fontcolor=white:fontsize=28:"
+            "x=(w-text_w)/2:y=(h-text_h)/2",
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
             "-shortest", str(video),
         ],
