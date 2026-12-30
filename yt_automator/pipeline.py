@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import random
 import shutil
@@ -133,6 +134,26 @@ class Pipeline:
             music_volume_db=self.settings.music_volume_db)
         quality.check_video(final, spec, duration)
         result.path = str(final)
+
+        # AI review is an advisory gate only. Uncertain or concerning content is held for adult review.
+        content_review = self.ai.review_video(final)
+        (folder / "content_review.json").write_text(
+            json.dumps(content_review.model_dump(), ensure_ascii=False, indent=2) + "\\n",
+            encoding="utf-8",
+        )
+        if content_review.verdict != "clear_for_adult_review":
+            result.status = "pending_adult_review"
+            result.warnings.append(
+                "AI content review requires adult inspection; this video was not uploaded."
+            )
+            return
+        if self.youtube and not self.settings.approval_mode:
+            result.status = "pending_adult_review"
+            result.warnings.append(
+                "Adult approval mode is disabled; this channel's video was held and not uploaded."
+            )
+            return
+
         thumbnail = self._thumbnail(final, script, folder, duration, result) if video_format == "long" else None
         description = full_description(script, words, clips)
 
