@@ -138,7 +138,7 @@ class Pipeline:
         # AI review is an advisory gate only. Uncertain or concerning content is held for adult review.
         content_review = self.ai.review_video(final)
         (folder / "content_review.json").write_text(
-            json.dumps(content_review.model_dump(), ensure_ascii=False, indent=2) + "\\n",
+            json.dumps(content_review.model_dump(), ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
         if content_review.verdict != "clear_for_adult_review":
