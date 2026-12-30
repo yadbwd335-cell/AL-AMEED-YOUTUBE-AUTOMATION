@@ -93,7 +93,7 @@ def test_ai_review_concern_holds_video_without_upload(world, db):
     result = pipeline.run(["short"])[0]
 
     assert result.status == "pending_adult_review"
-    assert result.video_id is None
+    assert result.video_id == ""
     assert youtube.uploads == []
     report = json.loads((Path(result.path).parent / "content_review.json").read_text())
     assert report["verdict"] == "needs_adult_review"
