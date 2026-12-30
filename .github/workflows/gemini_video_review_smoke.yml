@@ -1,0 +1,38 @@
+name: Gemini video review smoke test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  review-smoke-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: feature/ai-content-review-gate
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install FFmpeg and fonts
+        run: scripts/install_media_tools.sh
+      - name: Install runtime dependencies
+        run: pip install --quiet -r requirements.txt
+      - name: Verify Gemini video review integration
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODELS: ${{ vars.GEMINI_MODELS }}
+        run: python scripts/gemini_video_review_smoke.py
+      - name: Save review report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: gemini-video-review-smoke-test
+          path: gemini-review-smoke-test.json
+          if-no-files-found: ignore
+          retention-days: 7
