@@ -1,6 +1,7 @@
 """The whole pipeline with real rendering and fake network services."""
 
 from dataclasses import replace
+import json
 
 import pytest
 from conftest import FakeAI, words_for
@@ -76,6 +77,58 @@ def test_publishes_records_and_then_refuses_the_same_topic(world, db):
     assert "https://en.wikipedia.org/wiki/Honey" in youtube.uploads[0]["snippet"]["description"]
     assert db.recent_assets() == {"pexels:photo:1"}
     assert second.status == "skipped" and len(youtube.uploads) == 1
+
+
+def test_ai_review_concern_holds_video_without_upload(world, db):
+    youtube = FakeYouTube()
+    pipeline = world(youtube, approval_mode=True)
+    pipeline.ai.answers["VideoContentReview"] = {
+        "verdict": "needs_adult_review",
+        "summary": "The visuals need a closer look.",
+        "issues": ["unclear visual continuity"],
+        "confidence": 0.72,
+    }
+
+    result = pipeline.run(["short"])[0]
+
+    assert result.status == "pending_adult_review"
+    assert result.video_id is None
+    assert youtube.uploads == []
+    report = json.loads((__import__("pathlib").Path(result.path).parent / "content_review.json").read_text())
+    assert report["verdict"] == "needs_adult_review"
+    assert db.history() == []
+
+
+def test_rejected_video_is_never_uploaded(world):
+    youtube = FakeYouTube()
+    pipeline = world(youtube, approval_mode=True)
+    pipeline.ai.answers["VideoContentReview"] = {
+        "verdict": "reject", "summary": "Unsuitable content.", "issues": ["unsafe imitation"], "confidence": 0.95,
+    }
+
+    result = pipeline.run(["short"])[0]
+
+    assert result.status == "pending_adult_review"
+    assert youtube.uploads == []
+
+
+def test_disabled_adult_approval_holds_even_clear_video(world):
+    youtube = FakeYouTube()
+    result = world(youtube, approval_mode=False).run(["short"])[0]
+
+    assert result.status == "pending_adult_review"
+    assert youtube.uploads == []
+
+
+def test_review_service_error_fails_closed(world):
+    youtube = FakeYouTube()
+    pipeline = world(youtube, approval_mode=True)
+    pipeline.ai.answers["VideoContentReview"] = RuntimeError("review service unavailable")
+
+    result = pipeline.run(["short"])[0]
+
+    assert result.status == "failed"
+    assert youtube.uploads == []
 
 
 def test_dry_run_leaves_no_trace(world, db):
