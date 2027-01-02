@@ -2,3 +2,4 @@
 {"table": "neuron_usage", "row": {"day": "2026-12-30", "neurons": 2512}}
 {"table": "neuron_usage", "row": {"day": "2026-12-31", "neurons": 7850}}
 {"table": "neuron_usage", "row": {"day": "2027-01-01", "neurons": 7379}}
+{"table": "neuron_usage", "row": {"day": "2027-01-02", "neurons": 7850}}
